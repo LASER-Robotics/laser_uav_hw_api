@@ -1,0 +1,7 @@
+/**/**:
+  ros__parameters:
+    # Select fast_lio or vio. VIO has no correction watchdog by default.
+    odometry_source: vio
+    odometry_topic: vins_republisher/odometry
+    world_frame: uav1/vins_world
+    body_frame: uav1/fcu

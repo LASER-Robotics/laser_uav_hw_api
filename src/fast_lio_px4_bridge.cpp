@@ -2,6 +2,7 @@
 #include <cmath>
 #include <limits>
 #include <memory>
+#include <stdexcept>
 #include <string>
 
 #include <nav_msgs/msg/odometry.hpp>
@@ -18,24 +19,37 @@ public:
   : Node("fast_lio_px4_bridge")
   {
     const auto uav_name = declare_parameter<std::string>("uav_name", "uav1");
-    world_frame_ = uav_name + "/world";
-    imu_frame_ = uav_name + "/livox_up/imu";
+    const auto source = declare_parameter<std::string>("odometry_source", "fast_lio");
+    if (source != "fast_lio" && source != "vio") {
+      throw std::invalid_argument("odometry_source must be 'fast_lio' or 'vio'");
+    }
+    const bool use_fast_lio = source == "fast_lio";
+    const auto odometry_topic = declare_parameter<std::string>(
+      "odometry_topic", use_fast_lio ? "fast_lio/odometry_high_freq" : "vio/odometry");
+    const auto correction_topic = declare_parameter<std::string>(
+      "correction_topic", use_fast_lio ? "fast_lio/odometry" : "");
+    world_frame_ = declare_parameter<std::string>("world_frame", uav_name + "/world");
+    imu_frame_ = declare_parameter<std::string>(
+      "body_frame", use_fast_lio ? uav_name + "/livox_up/imu" : uav_name + "/fcu");
     fcu_frame_ = uav_name + "/fcu";
     publisher_ = create_publisher<px4_msgs::msg::VehicleOdometry>(
       "fmu/in/vehicle_visual_odometry", 10);
-    correction_subscription_ = create_subscription<nav_msgs::msg::Odometry>(
-      "fast_lio/odometry", rclcpp::SensorDataQoS().keep_last(1),
-      [this](const nav_msgs::msg::Odometry & msg) {
-        const auto stamp = stamp_ns(msg);
-        if (valid_sample(msg) && stamp > last_correction_ns_) {
-          last_correction_ns_ = stamp;
-        }
-      });
+    if (!correction_topic.empty()) {
+      correction_subscription_ = create_subscription<nav_msgs::msg::Odometry>(
+        correction_topic, rclcpp::SensorDataQoS().keep_last(1),
+        [this](const nav_msgs::msg::Odometry & msg) {
+          const auto stamp = stamp_ns(msg);
+          if (valid_sample(msg) && stamp > last_correction_ns_) {
+            last_correction_ns_ = stamp;
+          }
+        });
+    }
     subscription_ = create_subscription<nav_msgs::msg::Odometry>(
-      "fast_lio/odometry_high_freq", rclcpp::SensorDataQoS().keep_last(1),
+      odometry_topic, rclcpp::SensorDataQoS().keep_last(1),
       [this](const nav_msgs::msg::Odometry & msg) {on_odometry(msg);});
     RCLCPP_INFO(
-      get_logger(), "FAST-LIO bridge ready; requires FCU-transformed pose and body-FLU twist");
+      get_logger(), "Odometry bridge ready (%s); expects FCU-transformed pose and body-FLU twist",
+      source.c_str());
   }
 
 private:
@@ -80,10 +94,12 @@ private:
   void on_odometry(const nav_msgs::msg::Odometry & msg)
   {
     const auto stamp = stamp_ns(msg);
-    if (!valid_sample(msg) || stamp <= last_sample_ns_ || !fresh(last_correction_ns_)) {
+    if (!valid_sample(msg) || stamp <= last_sample_ns_ ||
+      (correction_subscription_ && !fresh(last_correction_ns_)))
+    {
       RCLCPP_WARN_THROTTLE(
         get_logger(), *get_clock(), 2000,
-        "Odometry withheld: check frames, timestamps, pose and fresh LiDAR corrections");
+        "Odometry withheld: check frames, timestamps, pose and correction freshness");
       return;
     }
 

@@ -133,9 +133,9 @@ is still used by the RC auxiliary landing trigger. `/uav1/hw_api/land` uses the
 PX4 controller and does not require a return to Offboard. Keep the multicopter
 land detector running with the direct-actuator thrust-validity fix described above.
 
-### FAST-LIO to PX4 (experimental SITL setup)
+### External odometry to PX4 (experimental SITL setup)
 
-The standalone bridge consumes the existing FAST-LIO output without modifying its
+The standalone bridge consumes `nav_msgs/msg/Odometry` without modifying its
 estimator or using the estimation manager. Start it alongside the existing API:
 
 ```bash
@@ -148,18 +148,29 @@ ros2 launch laser_uav_hw_api fast_lio_px4_bridge.launch.py uav_name:=uav1
 | Input | `/uav1/fast_lio/odometry` | `nav_msgs/msg/Odometry`; LiDAR correction watchdog. |
 | Output | `/uav1/fmu/in/vehicle_visual_odometry` | `px4_msgs/msg/VehicleOdometry` |
 
-This version targets the existing `livox_simulation` configuration:
+The default `odometry_source: fast_lio` targets the existing `livox_simulation` configuration:
 `transform.enable=true`, `transform.enable_imu=true`, identity LiDAR/IMU
 extrinsics, and `velocity_in_body_frame=true`. Both sensor inputs are already
 transformed to the FCU. The bridge accepts `uav1/world` as the parent and either
 the current `uav1/livox_up/imu` label or the corrected `uav1/fcu` child label.
-Change `uav_name` for another UAV namespace. A different sensor configuration
-needs its frame contract checked before using this bridge.
+Change `uav_name` for another UAV namespace. To select a VIO, edit
+`params/fast_lio_px4_bridge.yaml` to set `odometry_source: vio`. By default this
+selects `/uavX/vio/odometry` and disables the LiDAR correction watchdog. If the
+VIO uses another topic, set `odometry_topic`; set `world_frame` and `body_frame`
+to its message frame IDs. `body_frame` may be the FCU frame. VIO data must still
+report FCU-transformed pose and body-FLU twist; the bridge converts these to PX4
+FRD. Check the VIO's axes, quaternion convention, timestamp clock and twist frame
+before flight. A different sensor configuration needs its frame contract checked
+before using this bridge.
+
+For example, add `odometry_topic: vio/odometry`, `world_frame: uav1/world`, and
+`body_frame: uav1/fcu` under `ros__parameters` when those differ from the defaults.
+The launch also accepts `bridge_file:=/path/to/bridge.yaml` for a separate config.
 
 World and body axes are converted from FLU to FRD (`x, -y, -z`), including
 orientation and body twist. The outgoing pose uses `POSE_FRAME_FRD`, with an
 arbitrary world heading, and velocity uses `VELOCITY_FRAME_BODY_FRD`. The bridge
-does not assert that FAST-LIO's world is aligned with geographic north.
+does not assert that the odometry source's world is aligned with geographic north.
 Positive covariance diagonals are preserved; absent, zero or invalid variances
 become NaN so EKF2 uses its configured measurement noise. Quality remains unknown
 (0); use the default `EKF2_EV_QMIN=0`.
