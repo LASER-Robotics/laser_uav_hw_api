@@ -139,8 +139,11 @@ The standalone bridge consumes `nav_msgs/msg/Odometry` without modifying its
 estimator or using the estimation manager. Start it alongside the existing API:
 
 ```bash
-ros2 launch laser_uav_hw_api fast_lio_px4_bridge.launch.py uav_name:=uav1
+export UAV_NAME=uav1
+ros2 launch laser_uav_hw_api odometry_px4_bridge.launch.py
 ```
+
+The ROS node is named `odometry_px4_bridge`.
 
 | Direction | Topic | Type |
 | --- | --- | --- |
@@ -153,8 +156,8 @@ The default `odometry_source: fast_lio` targets the existing `livox_simulation` 
 extrinsics, and `velocity_in_body_frame=true`. Both sensor inputs are already
 transformed to the FCU. The bridge accepts `uav1/world` as the parent and either
 the current `uav1/livox_up/imu` label or the corrected `uav1/fcu` child label.
-Change `uav_name` for another UAV namespace. To select a VIO, edit
-`params/fast_lio_px4_bridge.yaml` to set `odometry_source: vio`. By default this
+Set `UAV_NAME` for the UAV namespace. To select a VIO, edit
+`params/odometry_px4_bridge.yaml` to set `odometry_source: vio`. By default this
 selects `/uavX/vio/odometry` and disables the LiDAR correction watchdog. If the
 VIO uses another topic, set `odometry_topic`; set `world_frame` and `body_frame`
 to its message frame IDs. `body_frame` may be the FCU frame. VIO data must still
@@ -165,7 +168,7 @@ before using this bridge.
 
 For example, add `odometry_topic: vio/odometry`, `world_frame: uav1/world`, and
 `body_frame: uav1/fcu` under `ros__parameters` when those differ from the defaults.
-The launch also accepts `bridge_file:=/path/to/bridge.yaml` for a separate config.
+The launch also accepts `params_file:=/path/to/bridge.yaml` for a separate config.
 
 World and body axes are converted from FLU to FRD (`x, -y, -z`), including
 orientation and body twist. The outgoing pose uses `POSE_FRAME_FRD`, with an
@@ -203,7 +206,7 @@ magnetometer or barometer. Without external yaw fusion, EKF2 still needs a valid
 heading source. Record the previous parameter values before changing them and
 restart PX4 for settings that require a reboot.
 
-The launch uses `use_sim_time=true`; ROS must receive Gazebo's `/clock`. When
+The launch defaults to `use_sim_time=true` when `REAL_UAV=false`; ROS must receive Gazebo's `/clock`. When
 PX4 and ROS share that simulation clock, set `UXRCE_DDS_SYNCT=0` in PX4 to avoid
 applying another clock offset. For wall-clock operation, use
 `use_sim_time:=false` and PX4's normal DDS time synchronization. See the official

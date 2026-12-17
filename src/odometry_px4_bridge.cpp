@@ -12,11 +12,11 @@
 namespace laser_uav_hw_api
 {
 
-class FastLioPx4Bridge : public rclcpp::Node
+class OdometryPx4Bridge : public rclcpp::Node
 {
 public:
-  FastLioPx4Bridge()
-  : Node("fast_lio_px4_bridge")
+  OdometryPx4Bridge()
+  : Node("odometry_px4_bridge")
   {
     const auto uav_name = declare_parameter<std::string>("uav_name", "uav1");
     const auto source = declare_parameter<std::string>("odometry_source", "fast_lio");
@@ -146,7 +146,7 @@ private:
 int main(int argc, char ** argv)
 {
   rclcpp::init(argc, argv);
-  rclcpp::spin(std::make_shared<laser_uav_hw_api::FastLioPx4Bridge>());
+  rclcpp::spin(std::make_shared<laser_uav_hw_api::OdometryPx4Bridge>());
   rclcpp::shutdown();
   return 0;
 }
